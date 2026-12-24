@@ -2,9 +2,9 @@
 
 Count iNaturalist observations by **observation event** instead of by photo.
 
-Raw iNaturalist counts mostly measure where people go and how much they photograph. One person logging 40 lizards on a single hike shouldn't count 40 times, and a park full of photographers isn't necessarily full of wildlife. This module groups observations into *visits*, one observer in one grid cell on one date, and counts how many visits recorded each species. Dividing by all the visits in a place gives a rate that's comparable from place to place.
+Raw iNaturalist observations mostly reflect where people are and what they're interested in. One person logging 40 lizards on a single hike shouldn't necessarily count 40 times. This module is one way to adjust for this bias. It groups observations into "visits" — one observer in one area (grid cell) on one date — and counts how many visits recorded a species. This allows us to turn raw counts into a rate by dividing the number of visits that recorded, say, a western fence lizard, by the total number of visits in that place. For example, one could compare a grid cell covering busy Griffith Park with another over a residential neighborhood. Say 400 out of 2,000 visits to Griffith Park recorded a fence lizard, compared with 25 out of 50 visits to the neighborhood. While Griffith has more records, the neighborhood's rate is higher — 50% to 20% — suggesting the reptiles may be more common in the neighborhood. This rate still includes some observer bias, but it does put the two places on the same scale.
 
-The approach follows Giovanni Rapacciuolo's work on California coastal biodiversity ([R code](https://github.com/giorap/calcoast.dob-analyses), specifically `get-data/code/process-iNat-observations.R`). It was first used for the Los Angeles Times story ["Our friendly neighborhood fence lizard: Why Californians love this reptile"](https://www.latimes.com/environment/story/2025-04-25/western-fence-lizard-most-observed-species-inaturalist-california) (April 25, 2025). The story's original notebooks are in the `lizards-2024` repo, in `_workspace/data/`.
+The approach is based on Giovanni Rapacciuolo's work on California coastal biodiversity ([R code](https://github.com/giorap/calcoast.dob-analyses), specifically `get-data/code/process-iNat-observations.R`), and Rapacciuolo, Young and Johnson, ["Deriving indicators of biodiversity change from unstructured community-contributed data," Oikos (2021)](https://doi.org/10.1111/oik.08215). It was first used for the Los Angeles Times story ["Our friendly neighborhood fence lizard: Why Californians love this reptile"](https://www.latimes.com/environment/story/2025-04-25/western-fence-lizard-most-observed-species-inaturalist-california) (April 25, 2025).
 
 ## Install
 
@@ -16,13 +16,13 @@ Requires Python 3.9 or newer, pandas, NumPy, Shapely 2, GeoPandas and rasterio.
 
 ## Get the right data
 
-**Download every taxon, not just the group you're writing about.** A visit only exists in the data if the observer recorded something in your download. The method works by asking what share of *all* visits in a place recorded a species. With a lizards-only or squirrels-only download, the visits where someone saw a towhee and no lizard are missing, so there's nothing to compare against. (A squirrels-only test in December 2026 found 95% of visits recorded a single species.)
+**Download every taxon or a broad set of them.** The code builds "visits" from all the observations in your dataset — forming the denominator for your target species — so it must include visits by people who *could have* recorded your species but did not. If you only download lizard observations, every visit will have recorded a lizard, so you can't adjust for observer effort or a place's popularity among iNaturalist users.
 
 Request a GBIF occurrence download with:
 
 - **Dataset:** iNaturalist research-grade observations
 - **Location:** your state or study area
-- **Years:** whatever you need (the lizard story used 2016 on, the first year California topped 100,000 observations and the first City Nature Challenge)
+- **Years:** whatever you need (the lizard story used 2016 on, the first year California topped 100,000 iNaturalist observations and the first [City Nature Challenge](https://www.citynaturechallenge.org/))
 - **Format:** simple (tab-separated)
 
 Cite the download's DOI.
@@ -74,26 +74,22 @@ ie.to_grid(cells, grid).to_file("fence-lizard-grid.geojson")
 - `cell_events()`: a species' visits per cell, divided by that cell's totals. It returns `reporting_rate` (share of the cell's visits that recorded the species), `share_of_events` (share of all species recorded on those visits) and, if you pass a reference group, `share_of_reference`. Use `by_year=True` to calculate within each cell and year.
 - `top_species_by_cell()`: the most recorded species, or species group, in each cell.
 - `to_grid()` joins a per-cell table to the grid for mapping.
-
-**Effort** (`events.py`)
-- `visit_effort()` labels each visit by how many distinct species it recorded: **high** for 20 or more, **low** for 10 or fewer, **medium** in between. These cutoffs come from Rapacciuolo et al. in *Oikos*. The idea is that an observer who logs everything they see is the most informative kind of visit: if they didn't record a fence lizard, there probably wasn't one to see.
-- `filter_effort()` keeps events from visits with a given label.
-- `co_observed()` ranks the species most often recorded on the same visits as a focal species, optionally by effort.
+- `co_observed()` ranks the species most often recorded on the same visits as a focal species.
 
 **Outliers** (`events.py`)
-- `dominant_observers()` flags observers who account for at least a given share of a group's visits, such as someone who photographs the same backyard every day. There's no default threshold. Pick one, write it down, and pass the flagged visits to `exclude_visits()`.
+- `dominant_observers()` flags observers who account for at least a given share of a group's visits, such as someone who photographs the same backyard every day. There's no default threshold. Pick one and pass the flagged visits to `exclude_visits()`.
 
 **Rasters** (`rasters.py`)
-- `sample_raster()` adds the raster value (e.g. NLCD land cover class or percent impervious surface) under each observation. By default it keeps only observations more precise than 10 m, to fit NLCD's 30 m pixels, and matches each observation to the raster for its own year. `match="previous"` or `"nearest"` handles years without a raster.
+- `sample_raster()` adds the raster value (e.g. NLCD land cover class or percent impervious surface) under each observation. By default it keeps only observations more precise than 10 meters, to fit NLCD's 30-meter pixels, and matches each observation to the raster for its own year. `match="previous"` or `"nearest"` handles years without a raster.
 - `count_visits_by_value()` counts distinct visits per raster value.
 - `bin_counts()` rolls values such as percent impervious into bins.
 - `NLCD_TYPES` groups NLCD classes into broad types (developed, shrubland, forest and so on).
 
 ## Things to watch for
 
-- **Obscured coordinates.** When an observer hides their locations, or the species is sensitive, iNaturalist puts the public point somewhere random inside a 0.2° box. Thousands of sightings from one home then fill a square on the map. These records have a large `coordinateUncertaintyInMeters` (about 28 km in central California), so the default under-1,000 m filter removes them.
+- **Obscured coordinates.** When an observer hides their locations, or the species is sensitive, iNaturalist puts the public point somewhere random inside a 0.2° box. That means thousands of sightings from one home could fill a square on the map. These records would have a large `coordinateUncertaintyInMeters`. The default under-1,000-meter filter removes them.
 - **Dominant observers.** Even after counting by visit, one dedicated person can make up most of the visits in a cell. Check `dominant_observers()` before reporting on any single cell.
-- **Genus-level records.** By default, records identified only to genus keep their `scientificName` (e.g. "Otospermophilus Brandt, 1844") in `species` and count as a species of their own. That inflates species-per-visit slightly. Use `require_species=True` when effort matters.
+- **Genus-level records.** By default, records identified only to genus keep their `scientificName` (e.g. "Otospermophilus Brandt, 1844") in `species` and show up as a species of their own in counts. Use `require_species=True` to drop them.
 - **GBIF and iNaturalist names differ** for some groups. For example, GBIF lists chipmunks under *Tamias* and iNaturalist uses *Neotamias*, so check before mapping common names onto GBIF data.
 - **Collections.** Don't mix NLCD collections across years in one analysis.
 
