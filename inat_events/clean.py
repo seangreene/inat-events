@@ -81,8 +81,7 @@ def clean_observations(
     - ``require_species``: drop records identified only to genus or higher.
       Off by default, matching the lizard notebooks, where those records get
       their ``scientificName`` (e.g. "Otospermophilus Brandt, 1844") in
-      ``species`` and count as a species of their own. Turn it on when effort
-      (species per visit) matters.
+      ``species`` and show up as a species of their own in counts.
     """
     if "eventDate" not in df or not pd.api.types.is_datetime64_any_dtype(df["eventDate"]):
         df = rebuild_dates(df)

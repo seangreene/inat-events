@@ -10,13 +10,6 @@ https://github.com/giorap/calcoast.dob-analyses (get-data/code/process-iNat-obse
 
 import pandas as pd
 
-# Effort cutoffs from Rapacciuolo et al. (Oikos): high-effort visits recorded
-# 20 or more species, low-effort visits 10 or fewer. Visits in between are
-# "medium" and fall in neither group.
-HIGH_EFFORT_MIN_SPECIES = 20
-LOW_EFFORT_MAX_SPECIES = 10
-
-
 def add_visit_ids(df, observer="recordedBy", cell="cell_id", date="eventDate"):
     """Add a ``visit_id`` column: cell, observer and full date.
 
@@ -47,32 +40,6 @@ def visit_species(df, keep=("class", "common_name"), observer="recordedBy", cell
     events = df.groupby(group, sort=False).agg(agg)
     events["n_observations"] = df.groupby(group, sort=False).size()
     return events.reset_index()
-
-
-def visit_effort(events, high_min=HIGH_EFFORT_MIN_SPECIES, low_max=LOW_EFFORT_MAX_SPECIES):
-    """Summarize each visit: distinct species, observations and an effort label.
-
-    Effort is based on distinct species, per the Oikos paper: ``high`` for
-    ``high_min`` or more species, ``low`` for ``low_max`` or fewer, ``medium``
-    for anything in between.
-    """
-    visits = events.groupby("visit_id").agg(
-        n_species=("species", "nunique"),
-        n_observations=("n_observations", "sum"),
-    )
-    visits["effort"] = "medium"
-    visits.loc[visits["n_species"] >= high_min, "effort"] = "high"
-    visits.loc[visits["n_species"] <= low_max, "effort"] = "low"
-    return visits.reset_index()
-
-
-def filter_effort(events, effort, **cutoffs):
-    """Keep only events from visits with the given effort label(s)."""
-    if isinstance(effort, str):
-        effort = [effort]
-    visits = visit_effort(events, **cutoffs)
-    keep = visits.loc[visits["effort"].isin(effort), "visit_id"]
-    return events[events["visit_id"].isin(keep)]
 
 
 def species_events(events, by=None):
@@ -160,15 +127,12 @@ def top_species_by_cell(events, group=None, cell="cell_id"):
     return top.reset_index(drop=True)
 
 
-def co_observed(events, species, effort=None, **cutoffs):
+def co_observed(events, species):
     """Rank the species most often recorded on the same visits as ``species``.
 
     ``share`` is the fraction of the focal species' visits that also recorded
-    each species. ``effort`` optionally limits it to ``"high"``, ``"low"`` or
-    ``"medium"`` visits (see ``visit_effort``).
+    each species.
     """
-    if effort is not None:
-        events = filter_effort(events, effort, **cutoffs)
     focal_visits = events.loc[events["species"] == species, "visit_id"].unique()
     with_focal = events[events["visit_id"].isin(focal_visits) & (events["species"] != species)]
     counts = with_focal.groupby("species").size().rename("visits").reset_index()

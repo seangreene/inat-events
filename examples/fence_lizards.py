@@ -48,17 +48,15 @@ def main(args):
 
     # 3. Event counts
     ie.species_events(events).to_csv(out / "events-by-species.csv", index=False)
-    ie.visit_effort(events)["effort"].value_counts().to_csv(out / "visits-by-effort.csv")
 
     squamata = events.loc[events["class"] == "Squamata", "species"].unique()
     for slug, species in FOCAL.items():
         cells = ie.cell_events(events, species, reference=squamata)
         ie.to_grid(cells, grid).to_file(out / f"{slug}-grid.geojson", driver="GeoJSON")
 
-    for effort in ["high", "low"]:
-        ie.co_observed(events, FOCAL["western-fence-lizard"], effort=effort).head(20).to_csv(
-            out / f"co-observed-with-fence-lizard-{effort}-effort.csv", index=False
-        )
+    ie.co_observed(events, FOCAL["western-fence-lizard"]).head(20).to_csv(
+        out / "co-observed-with-fence-lizard.csv", index=False
+    )
 
     # 4. Land cover under precise observations in LA, Orange and Ventura counties
     if not args.nlcd_dir:

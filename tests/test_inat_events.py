@@ -73,26 +73,6 @@ def test_species_events(pipeline):
     assert row.share_of_visits == 0.5
 
 
-def test_effort_counts_species_not_observations():
-    events = pd.DataFrame({
-        "visit_id": ["a"] * 25 + [f"b{i}" for i in range(1)] + ["c"] * 15,
-        "species": ["same"] * 25 + ["x"] + [f"s{i}" for i in range(15)],
-        "n_observations": 1,
-    })
-    # visit a: 25 observations but one species -> low effort
-    events.loc[:24, "species"] = [f"t{i}" for i in range(20)] + ["t0"] * 5
-    eff = ie.visit_effort(events).set_index("visit_id")
-    assert eff.loc["a", "n_species"] == 20 and eff.loc["a", "effort"] == "high"
-    assert eff.loc["b0", "effort"] == "low"
-    assert eff.loc["c", "effort"] == "medium"
-
-    one_species = pd.DataFrame({"visit_id": "z", "species": "only", "n_observations": [30]})
-    assert ie.visit_effort(one_species)["effort"].item() == "low"
-
-    edge = pd.DataFrame({"visit_id": "e", "species": [f"s{i}" for i in range(10)], "n_observations": 1})
-    assert ie.visit_effort(edge)["effort"].item() == "low"
-
-
 def test_cell_events_divide_within_cell(pipeline):
     *_, events = pipeline
     squamata = events.loc[events["class"] == "Squamata", "species"].unique()
